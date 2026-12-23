@@ -56,6 +56,7 @@ async function request(path, body = null) {
   else throw Error('Unknown game command');
   try { localStorage.setItem('hooproulette.active.web.v1', JSON.stringify(engine.snapshot())); } catch (_) {}
   trackBadges(engine, game, path);
+  trackCareer(engine, game);
   return game;
 }
 
@@ -84,6 +85,7 @@ function categoryRow(category) {
 
 function render(game, { preserveReels = false } = {}) {
   state.game = game;
+  favoriteButton();
   if (state.selectedCategory) {
     const selected = game.categories.find(category => category.id === state.selectedCategory);
     if (!selected || selected.used || selected.preview === null) state.selectedCategory = null;
@@ -367,6 +369,7 @@ async function newGame() {
 
 function setBusy(value) {
   state.busy = value;
+  favoriteButton();
   document.body.classList.toggle("busy", value);
   $("#new-game").disabled = value;
   $("#play-again").disabled = value;
@@ -699,6 +702,114 @@ function openBadges() {
 }
 $('#show-badges').addEventListener('click',openBadges);
 $('#close-badges').addEventListener('click',()=>$('#badges').close());
+
+
+const careerKey = 'hooproulette.career.web.v1';
+let career, careerSaved = true;
+function storeCareer() {
+  try { localStorage.setItem(careerKey,JSON.stringify(career)); careerSaved=true; }
+  catch { careerSaved=false; }
+}
+function trackCareer(engine,game) {
+  try {
+    if (!career) {
+      try { career = JSON.parse(localStorage.getItem(careerKey)); } catch {}
+      if (!Array.isArray(career?.ids) || !Array.isArray(career?.favorites)) career=HoopEngine.newCareer();
+      let logs;
+      try { logs=JSON.parse(localStorage.getItem('hooproulette.logs.web.v1')); } catch {}
+      for (const run of [...(Array.isArray(logs)?logs:[]),...scores.recent]) {
+        if (run) HoopEngine.recordCareer(career,run,game.categories);
+      }
+      storeCareer();
+    }
+    if (game.complete && !game.dev_jackpots && !career.ids.includes(game.game_id)) {
+      if (HoopEngine.recordCareer(career,engine.log(),game.categories)) storeCareer();
+    }
+  } catch (err) { careerSaved=false; console.warn('Career progress unavailable',err); }
+}
+function favoriteButton() {
+  const p=state.game?.player, btn=$('#favorite-spin');
+  const saved=!!p && !!career?.favorites.some(r=>r.entry_id===p.entry_id);
+  btn.disabled=!p || state.busy || !career;
+  btn.setAttribute('aria-pressed',String(saved));
+  btn.textContent=saved?'★ Saved':'☆ Save spin';
+}
+$('#favorite-spin').addEventListener('click',()=>{
+  const p=state.game?.player;
+  if (!p || !career || state.busy) return;
+  const i=career.favorites.findIndex(r=>r.entry_id===p.entry_id);
+  if (i>=0) career.favorites.splice(i,1);
+  else {
+    const {entry_id,name,season,team,pool,scores}=p;
+    career.favorites.unshift({entry_id,name,season,team,pool,scores});
+  }
+  storeCareer(); favoriteButton();
+  if (!careerSaved) $('#message').textContent='Storage full or unavailable. Changes are session only.';
+});
+function drawCareer(tab) {
+  const c=career, n=c.ids.length, body=$('#career-body');
+  body.replaceChildren();
+  for (const b of $('[data-career]')) b.setAttribute('aria-pressed',String(b.dataset.career===tab));
+  const add=(parent,tag,txt,cls='')=>{
+    const el=document.createElement(tag); el.className=cls; el.textContent=txt; parent.append(el); return el;
+  };
+  const line=(label,value,detail='',parent=body)=>{
+    const row=add(parent,'div','','career-line');
+    const left=add(row,'div',label);
+    if (detail) add(left,'small',detail);
+    add(row,'strong',String(value));
+    return row;
+  };
+  const heading=title=>add(body,'h3',title);
+  const where=r=>[r.season,r.team].join(' · ');
+  const categories=state.game.categories;
+  if (tab==='favorites') {
+    if (!c.favorites.length) add(body,'p','Tap ☆ Save spin beside the season preview to keep a player here, even if you reroll.');
+    for (const r of c.favorites) {
+      const d=add(body,'details','');
+      const summary=add(d,'summary',r.name+' · '+where(r));
+      if (r.pool!=='normal') add(summary,'small',r.pool==='award'?'Award Jackpot':'Prehistoric Jackpot');
+      for (const k of categories) line(k.label,r.scores[k.id],'',d);
+      const remove=add(d,'button','Remove saved spin','secondary');
+      remove.onclick=()=>{career.favorites=career.favorites.filter(f=>f.entry_id!==r.entry_id);storeCareer();favoriteButton();drawCareer(tab);};
+    }
+  } else if (!n) add(body,'p','Finish a game to see your career numbers and category records.');
+  else if (tab==='records') {
+    heading('Best pick by category');
+    for (const k of categories) {
+      const r=c.records[k.id];
+      line(k.label,r.score || '—',r.score ? r.name+' · '+where(r) : 'No positive score yet');
+    }
+  } else {
+    const strip=add(body,'div','','career-strip');
+    for (const [key,val] of [['Games',n],['Best',c.best],['Average',(c.total/n).toFixed(1)],['Bonus',Math.round(100*c.bonuses/n)+'%']]) {
+      const block=add(strip,'div',key); add(block,'strong',String(val));
+    }
+    heading('Recent scores · oldest to newest');
+    const chart=add(body,'div','','form-chart');
+    const high=Math.max(...c.last.map(x=>x.total),1);
+    for (const {total,date} of c.last) {
+      const bar=add(chart,'div',String(total));
+      bar.title=date.slice(0,10)+' · '+total+' points';
+      add(bar,'span','').style.height=(2+52*total/high)+'px';
+    }
+    line('Upper bonus',c.bonuses+' / '+n,'120+ across all five Classic Stats');
+    heading('Most drafted · by player name');
+    for (const [name,count] of Object.entries(c.picks).sort((a,b)=>b[1]-a[1] || a[0].localeCompare(b[0])).slice(0,5))
+      line(name,count+(count===1?' pick':' picks'));
+    heading('Spin breakdown · '+c.logged+' logged games');
+    if (c.logged) {
+      line('Spins per game',(c.spins/c.logged).toFixed(1),c.spins+' spins · '+c.kept+' with Keeps');
+      line('Award Jackpots',c.award);
+      line('Prehistoric Jackpots',c.prehistoric,'Includes jackpots you rerolled');
+    } else add(body,'p','Complete a new game to start tracking spins.');
+  }
+  $('#career-note').textContent=careerSaved?'This browser only · Completed games from available records · v0.16.2':'Storage unavailable. New progress may be lost on refresh.';
+  body.scrollTop=0;
+}
+$('#show-career').onclick=()=>{if(career){drawCareer('overview');$('#career').showModal();}};
+$('#close-career').onclick=()=>$('#career').close();
+for (const b of $('[data-career]')) b.onclick=()=>drawCareer(b.dataset.career);
 
 async function initializeGame() {
   try {

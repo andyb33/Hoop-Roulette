@@ -41,3 +41,25 @@ console.log(`Passed ${fixtures.length} exact Python legal-outcome fixtures, 100 
  for(let i=2;i<=100;i++)check({...run,id:String(i),total:761,categories:run.categories.map(()=>({score:1}))});
  assert.equal(progress.earned.length,18);
 }
+
+{
+ const career=Engine.newCareer();
+ const game=new Engine(data,rng);
+ for(const category of data.categories) { game.spin(); game.score(category.id); }
+ const log=game.log(), state=game.state();
+ assert(Engine.recordCareer(career,log,data.categories));
+ const card={id:log.game_id,total:log.final_score,categories:state.categories};
+ assert(!Engine.recordCareer(career,card,data.categories));
+ assert(!Engine.recordCareer(career,{...log,game_id:'partial',events:log.events.slice(0,-1)},data.categories));
+ assert.equal(career.spins,14);assert.equal(career.bonuses,Number(state.bonus>0));
+ assert.equal(Object.keys(career.records).length,14);
+ assert.equal(career.records.points.name,state.categories.find(c=>c.id==='points').selection.player);
+ for(let i=0;i<105;i++)assert(Engine.recordCareer(career,{...card,id:'old'+i},data.categories));
+ assert.equal(career.ids.length,106);assert.equal(career.last.length,10);
+ assert.equal(career.logged,1);assert.equal(career.total,106*state.total_score);
+ const restored=JSON.parse(JSON.stringify(career));
+ assert(!Engine.recordCareer(restored,log,data.categories));
+ const extra={...log,game_id:'jackpot',events:[...log.events,{event:'spin',result:{pool:'award'}},{event:'spin',result:{pool:'prehistoric'}},{event:'spin',keeps:['player'],result:{pool:'normal'}}]};
+ assert(Engine.recordCareer(restored,extra,data.categories));
+ assert.equal(restored.award,career.award+1);assert.equal(restored.prehistoric,career.prehistoric+1);assert.equal(restored.kept,1);
+}

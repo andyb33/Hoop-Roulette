@@ -41,7 +41,7 @@ class HoopEngine {
     return {game_id:this.id,turn:Math.min(14,n+1),turns_total:14,complete:n===14,total_score:Object.values(this.card).reduce((s,c)=>s+c.score,bonus),upper_total:upper,upper_target:120,bonus,playtest:null,dev_jackpots:false,goat_enabled:true,normal_pool:this.data.normal_pool,keeps_allowed:this.current?.pool==='normal',spins_used:this.spins,spins_total:3,rerolls_left:this.current?3-this.spins:0,player:this.current,categories,reroll_preview:preview};}
   snapshot(){return {id:this.id,card:Object.fromEntries(Object.entries(this.card).map(([k,v])=>[k,v.record.entry_id])),current:this.current?.entry_id||null,spins:this.spins,events:this.events,started:this.started};}
   restore(saved){const byId=new Map(this.data.rows.map(r=>[r.entry_id,r]));const card={};for(const [k,id] of Object.entries(saved.card||{})){if(!this.data.categories.some(c=>c.id===k)||!byId.has(id))throw Error('Invalid saved game');card[k]={record:byId.get(id),score:byId.get(id).scores[k]};}if(saved.current&&!byId.has(saved.current))throw Error('Invalid saved player');if(!Number.isInteger(saved.spins)||saved.spins<0||saved.spins>3)throw Error('Invalid spin count');this.card=card;this.current=byId.get(saved.current)||null;this.spins=saved.spins;this.id=saved.id;this.events=Array.isArray(saved.events)?saved.events:[];this.started=saved.started;this.drafted=new Set(Object.values(card).map(v=>v.record.player_id));if(this.current&&this.drafted.has(this.current.player_id))throw Error('Drafted player in current result');return this.state();}
-  log(){return {game_id:this.id,started_at:this.started,completed_at:new Date().toISOString(),final_score:this.state().total_score,version:'web-0.16.1',events:this.events};}
+  log(){return {game_id:this.id,started_at:this.started,completed_at:new Date().toISOString(),final_score:this.state().total_score,version:'web-0.16.2',events:this.events};}
 }
 
 // Derive badges from the same event history used by saved games and playtest logs.
@@ -77,6 +77,48 @@ HoopEngine.achievements = function(progress, run) {
   for (const n of [100,200,300,400,500,761]) if (progress.best >= n) award('score'+n);
   for (const n of [1,5,10,50,100]) if (progress.ids.length >= n) award('games'+n);
   return earned.filter(id => !before.has(id));
+};
+
+/* Career totals outlive the rolling history and log windows. */
+HoopEngine.newCareer = () => ({
+  ids:[], total:0, best:0, bonuses:0, last:[], picks:{}, records:{},
+  logged:0, spins:0, kept:0, award:0, prehistoric:0, favorites:[]
+});
+HoopEngine.recordCareer = function(c, run, categories) {
+  const events = Array.isArray(run.events) ? run.events : [];
+  const picks = events.filter(e=>e?.event==='score');
+  const logged = picks.length===14;
+  const id = run.game_id || run.id, total = run.final_score ?? run.total;
+  if (!id || !Number.isFinite(total) || c.ids.includes(id)) return false;
+  const card = logged ? picks : run.categories;
+  if (!Array.isArray(card) || card.length!==14) return false;
+  const rows = card.map(e=>{
+    const category = categories.find(k=>logged ? k.id===e?.category : k.label===e?.label);
+    const p = e?.result || e?.selection;
+    if (!category || !p?.player || !Number.isFinite(e.score)) return null;
+    return {key:category.id, name:p.player, season:p.season, team:p.team, score:e.score};
+  });
+  if (rows.some(r=>!r) || new Set(rows.map(r=>r.key)).size!==14) return false;
+  c.ids.push(id);
+  c.total += total;
+  c.best = Math.max(total,c.best);
+  if (total - rows.reduce((n,r)=>n+r.score,0)===35) c.bonuses++;
+  c.last.push({total,date:run.completed_at || run.date || ''});
+  c.last.sort((a,b)=>a.date.localeCompare(b.date));
+  c.last = c.last.slice(-10);
+  for (const r of rows) {
+    c.picks[r.name]=(c.picks[r.name]||0)+1;
+    if (!c.records[r.key] || r.score>c.records[r.key].score) c.records[r.key]=r;
+  }
+  if (logged) {
+    c.logged++;
+    for (const e of events) if (e?.event==='spin') {
+      c.spins++;
+      if (e.keeps?.length) c.kept++;
+      if (e.result?.pool==='award' || e.result?.pool==='prehistoric') c[e.result.pool]++;
+    }
+  }
+  return true;
 };
 if(typeof module!=='undefined')module.exports=HoopEngine;else root.HoopEngine=HoopEngine;
 })(globalThis);
