@@ -69,3 +69,12 @@ dialog,#score-history,#reroll-preview{position:fixed;inset:0;margin:auto;width:f
 @media(max-width:900px){.spin-tools button,#career .secondary,#score-history>.secondary{min-height:44px}#career-body{padding:14px}.spin-tools .preview-trigger{padding:5px}#score-history>.secondary{margin-bottom:5px}}
 
 #loading-status{text-align:center;padding:24px}#retry-load:not([hidden]){display:inline-block;margin-top:16px;padding:12px 22px;background:var(--orange);color:var(--navy);border-radius:6px;text-decoration:none;font-weight:700}
+
+.mode-switch{display:flex;padding:3px;background:#091422;border:1px solid var(--line);border-radius:11px}
+.mode-switch button{border:none;background:transparent;color:var(--muted);padding:0 14px;min-height:35px;font:inherit;font-weight:650;font-size:13px;border-radius:8px;cursor:pointer}
+.mode-switch button[aria-pressed=true]{background:#ffb458;color:#101825}
+.mode-switch button:focus-visible{outline:2px solid white}
+.draw-status{text-align:right}
+#daily-info:not([hidden]){display:flex;justify-content:space-between;color:var(--muted);font-size:12px;margin:-4px 0 12px;gap:4px;flex-wrap:wrap}
+#daily-date{color:#ffc27a;font-weight:650}
+@media(max-width:480px){.mode-switch button{padding:0 10px;min-height:40px;font-size:12px}.draw-status #turn-label{font-size:16px}#daily-info:not([hidden]){font-size:11px}}

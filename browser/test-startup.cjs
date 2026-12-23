@@ -1,14 +1,14 @@
 const fs=require('fs'),vm=require('vm'),assert=require('node:assert/strict');
 const get=f=>fs.readFileSync('browser/dist/'+f,'utf8');
-async function boot(mode, saved, html=get('index.html')){
-const map=new Map(),box={},requests=[];
+async function boot(mode, saved, map=new Map(), html=get('index.html')){
+const box={},requests=[];
 if(saved)map.set('hooproulette.active.web.v1',JSON.stringify(saved));
 function el(sel){
  if(sel.startsWith('#')&&!html.includes('id="'+sel.slice(1)+'"'))return null;
- return box[sel]??={style:{setProperty(){}},dataset:{},hidden:sel==="#retry-load",classList:{contains(n){return !!this[n]},add(n){this[n]=true},toggle(){},remove(){}},setAttribute(){},querySelector:el,addEventListener(){},showModal(){},append(){},replaceChildren(){}};
+ return box[sel]??={style:{setProperty(){}},dataset:{},hidden:sel==="#retry-load",classList:{contains(n){return !!this[n]},add(n){this[n]=true},toggle(){},remove(){}},setAttribute(){},querySelector:el,addEventListener(){},showModal(){},close(){},append(){},replaceChildren(){}};
 }
 const tabs=[...html.matchAll(/data-career="(.*?)"/g)].map(m=>Object.assign(el("tab-"+m[1]),{dataset:{career:m[1]}}));
-const ctx=vm.createContext({console:['bad','hang'].includes(mode)?{...console,error:()=>{}}:console,window:null,document:{querySelector:el,querySelectorAll:s=>s==='[data-career]'?tabs:[],body:el('body'),createElement:el,getElementById:id=>el('#'+id)},innerWidth:mode==='fresh'?1280:390,matchMedia:()=>({matches:true}),addEventListener(){},localStorage:{getItem:k=>map.get(k),setItem:(k,v)=>map.set(k,v)},setTimeout:(f,t)=>setTimeout(f,t===30000?(mode==='hang'?200:30000):t===15000?(mode==='hang'?100:15000):t).unref(),clearTimeout,AbortController,Response,DecompressionStream,fetch:async(url,opts)=>{
+const ctx=vm.createContext({console:['bad','hang'].includes(mode)?{...console,error:()=>{}}:console,scrollTo(){},window:null,document:{querySelector:el,querySelectorAll:s=>s==='[data-career]'?tabs:[],body:el('body'),createElement:el,getElementById:id=>el('#'+id)},innerWidth:mode==='fresh'?1280:390,matchMedia:()=>({matches:true}),addEventListener(){},localStorage:{removeItem:k=>map.delete(k),getItem:k=>map.get(k)??null,setItem:(k,v)=>map.set(k,v)},setTimeout:(f,t)=>setTimeout(f,t===30000?(mode==='hang'?200:30000):t===15000?(mode==='hang'?100:15000):t).unref(),clearTimeout,AbortController,Response,DecompressionStream,fetch:async(url,opts)=>{
 requests.push(url);
 if(mode==='hang')return new Promise((_,reject)=>opts?.signal?.addEventListener('abort',()=>reject(Error('timeout'))));
 if(mode==='bad')return new Response('bad',{status:503});
@@ -33,6 +33,50 @@ return {ctx,box,map,requests,tabs};
  const second=await boot('restore',snapshot);
  assert(second.box['#loading-status'].classList.hidden);
  assert.equal(vm.runInContext('state.game.player.entry_id',second.ctx),run.player.entry_id);
+ const exec=(tab,code)=>vm.runInContext(code,tab.ctx);
+ const dailyKey='hooproulette.daily.web.v1';
+ const spin="request('/api/spin',{})";
+ const start="switchMode(true)";
+ const resume=await boot('fresh');
+ await vm.runInContext('switchMode(true)',resume.ctx);
+ const dailySpin=await vm.runInContext("request('/api/spin',{})",resume.ctx);
+ const refreshed=await boot('restore',null,resume.map);
+ assert.equal(exec(refreshed,'state.game.player.entry_id'),dailySpin.player.entry_id);
+ assert.equal(exec(refreshed,'state.game.day'),dailySpin.day);
+ const midnight=Date.parse('2026-12-23T15:00:00Z');
+ for(const tab of [first,second]){
+   exec(tab,'Date.now=()=>'+(midnight-1));
+   await exec(tab,start);
+   assert.equal(exec(tab,'state.game.day'),'2026-12-23');
+ }
+ const draw=await exec(first,spin);
+ assert.equal(draw.player.entry_id,(await exec(second,spin)).player.entry_id);
+ await exec(first,'switchMode(false)');
+ assert.equal(exec(first,'state.game.player.entry_id'),run.player.entry_id);
+ await exec(first,start);
+ assert.equal(exec(first,'state.game.player.entry_id'),draw.player.entry_id);
+ const stale=first.map.get(dailyKey);
+ await exec(first,"request('/api/score',{category:'points'})");
+ second.map.set(dailyKey,first.map.get(dailyKey));
+ await assert.rejects(exec(second,spin),/changed/);
+ assert.notEqual(first.map.get(dailyKey),stale);
+ await assert.rejects(exec(first,"request('/api/new')"),/One Daily/);
+ for(const c of draw.categories.filter(c=>c.id!=='points')){
+   await exec(first,spin);
+   await exec(first,"request('/api/score',{category:'"+c.id+"'}).then(g=>render(g))");
+ }
+ assert.equal(exec(first,'state.game.complete'),true);
+ assert.equal(exec(first,'scores.recent.length'),1);
+ await exec(first,'clearScoreHistory()');
+ await exec(first,start);
+ assert.equal(exec(first,'scores.recent.length'),0);
+ await assert.rejects(exec(first,spin),/complete/);
+ exec(first,'Date.now=()=>'+midnight);
+ await exec(first,start);
+ assert.equal(exec(first,'state.game.day'),'2026-12-24');
+ assert.equal(exec(first,'state.game.turn'),1);
+ assert.equal(exec(first,'state.game.complete'),false);
+ console.log('Daily, mode isolation, stale tab, history and KST checks passed');
  const bad=await boot('bad',snapshot);
  assert.equal(bad.box['#retry-load'].hidden,false);
  assert.deepEqual(JSON.parse(bad.map.get('hooproulette.active.web.v1')),snapshot);

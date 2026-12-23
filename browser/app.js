@@ -42,21 +42,105 @@ const CATEGORY_CODES = {
   major_award: "MVP+",
 };
 
+const ACTIVE_KEY='hooproulette.active.web.v1';
+const DAILY_KEY='hooproulette.daily.web.v1';
+const MODE_KEY='hooproulette.mode.web.v1';
+let unlimited, dailyRaw, active;
+function loadDaily() {
+  const day=HoopEngine.day();
+  const raw=localStorage.getItem(DAILY_KEY);
+  const saved=JSON.parse(raw);
+  const game=new HoopEngine(unlimited.data);
+  game.day=day;
+  game.id='daily-v1-'+day;
+  if(saved?.id===game.id) game.restore(saved);
+  dailyRaw=raw;
+  return game;
+}
+function syncDaily() {
+  if(!active?.day || state.busy) return;
+  try {
+    if(active.day!==HoopEngine.day() || localStorage.getItem(DAILY_KEY)!==dailyRaw)
+      switchMode(true);
+  } catch { $('#message').textContent='Daily needs browser storage.'; }
+}
+async function switchMode(isDaily) {
+  if(state.busy || !active) return;
+  setBusy(true);
+  try {
+    const next=isDaily?loadDaily():unlimited;
+    active=next;
+    saveSetting(MODE_KEY,isDaily?'daily':'unlimited');
+    $('#finished').close();
+    $('#final-badges').textContent='';
+    $('#message').textContent='';
+    state.keeps.clear();
+    state.selectedCategory=null;
+    const game=await request('/api/state');
+    setBusy(false);
+    render(game);
+    switchMobileView('draw');
+  } catch(error) {
+    setBusy(false);
+    $('#message').textContent=error.message;
+  }
+}
+$('#unlimited-mode').onclick=()=>{if(active?.day) switchMode(false)};
+$('#daily-mode').onclick=()=>{if(!active?.day) switchMode(true);else syncDaily()};
+window.addEventListener('focus',syncDaily);
+window.addEventListener('storage',syncDaily);
+function checkMidnight() {
+  syncDaily();
+  setTimeout(checkMidnight,Math.max(1000,86400000-(Date.now()+32400000)%86400000));
+}
+
 const startupController = new AbortController();
 const startupTimer = setTimeout(() => startupController.abort(), 30000);
 const engineReady = fetch('/pool.json', {signal:startupController.signal}).then(response => {
   if (!response.ok) throw Error('The game data could not load. Refresh to retry.');
   return response.json();
-}).finally(() => clearTimeout(startupTimer)).then(data => { const game = new HoopEngine(data); try { const saved = JSON.parse(localStorage.getItem('hooproulette.active.web.v1')); if (saved) game.restore(saved); } catch (_) { game.reset(); } return game; });
-async function request(path, body = null) {
-  const engine = await engineReady;
+}).finally(() => clearTimeout(startupTimer)).then(data => {
+  unlimited=new HoopEngine(data);
+  active=unlimited;
+  try {
+    const saved=JSON.parse(localStorage.getItem(ACTIVE_KEY));
+    if(saved) unlimited.restore(saved);
+  } catch { unlimited.reset(); }
+  try { if(readSetting(MODE_KEY)==='daily') active=loadDaily(); } catch {}
+  checkMidnight();
+});
+
+async function request(path,body=null) {
+  await engineReady;
+  const engine=active;
+  const run=()=>applyAction(engine,path,body);
+  if(active.day && path!=='/api/state' && globalThis.navigator?.locks)
+    return navigator.locks.request(DAILY_KEY,run);
+  return run();
+}
+function applyAction(engine,path,body) {
+  const writing=engine.day && path!=='/api/state';
+  if(writing) {
+    if(path==='/api/new') throw Error('One Daily per day.');
+    if(engine.day!==HoopEngine.day() || localStorage.getItem(DAILY_KEY)!==dailyRaw) {
+      setTimeout(syncDaily,0);
+      throw Error('Daily changed. Check the current draw.');
+    }
+  }
+  const before=writing && engine.snapshot();
   let game;
   if (path === '/api/state') game = engine.state();
   else if (path === '/api/new') game = engine.reset();
   else if (path === '/api/spin') game = engine.spin(body.keeps || []);
   else if (path === '/api/score') game = engine.score(body.category);
   else throw Error('Unknown game command');
-  try { localStorage.setItem('hooproulette.active.web.v1', JSON.stringify(engine.snapshot())); } catch (_) {}
+  if(writing) {
+    const raw=JSON.stringify(engine.snapshot());
+    try { localStorage.setItem(DAILY_KEY,raw); dailyRaw=raw; }
+    catch { engine.restore(before); throw Error('Daily needs free browser storage to save your game.'); }
+  } else if(!engine.day) {
+    try { localStorage.setItem(ACTIVE_KEY,JSON.stringify(engine.snapshot())); } catch {}
+  }
   trackBadges(engine, game, path);
   trackCareer(engine, game);
   return game;
@@ -87,6 +171,18 @@ function categoryRow(category) {
 
 function render(game, { preserveReels = false } = {}) {
   state.game = game;
+  const isDaily=!!game.day;
+  $('#daily-mode').setAttribute('aria-pressed',String(isDaily));
+  $('#unlimited-mode').setAttribute('aria-pressed',String(!isDaily));
+  $('#daily-info').hidden=!isDaily;
+  $('#daily-date').textContent=game.day||'';
+  $('#new-game').textContent=isDaily?'Unlimited':'New game';
+  $('#play-again').textContent=isDaily?'Go to Unlimited':'Play Again';
+  $('#result-mode').textContent=isDaily?'DAILY · '+game.day:'UNLIMITED · GAME COMPLETE';
+  if(game.complete){
+    $('#final-best').textContent='Personal best: '+scores.best;
+    $('#finished').classList.remove('new-record');
+  }
   favoriteButton();
   if (state.selectedCategory) {
     const selected = game.categories.find(category => category.id === state.selectedCategory);
@@ -95,7 +191,7 @@ function render(game, { preserveReels = false } = {}) {
 
   $("#header-turn").textContent = game.complete ? "Final" : `${game.turn} / ${game.turns_total}`;
   $("#turn-label").textContent = game.complete ? "Game complete" : `Turn ${game.turn} of ${game.turns_total}`;
-  $("#spin-label").textContent = game.spins_used ? `Spin ${game.spins_used} of ${game.spins_total}` : "Ready to spin";
+  $("#spin-label").textContent = game.complete ? "Final score: "+game.total_score : game.spins_used ? `Spin ${game.spins_used} of ${game.spins_total}` : "Ready to spin";
   $("#total-score").textContent = game.total_score;
   $("#upper-score").textContent = game.upper_total;
   $("#upper-target").textContent = game.upper_target;
@@ -130,6 +226,10 @@ function render(game, { preserveReels = false } = {}) {
   }
 
   $("#player-card").classList.toggle("hidden", !player);
+  $("#player-empty").querySelector("h2").textContent=game.complete ? game.total_score+" points" : "Your next pick awaits.";
+  $("#player-empty").querySelector("p").textContent=game.complete
+    ? (isDaily ? "Daily complete. Come back at midnight KST or play Unlimited." : "Scorecard complete. Start a new game to play again.")
+    : (isDaily ? "Everyone starts with the same draw. Your keeps and picks shape what comes next." : "Spin a season, team and player. Keep your best reels. Build your scorecard.");
   $("#player-empty").classList.toggle("hidden", !!player);
   if (player) {
     $("#player-context").textContent = `${player.season}  ·  ${player.team}`;
@@ -171,10 +271,10 @@ function render(game, { preserveReels = false } = {}) {
   spinButton.disabled = state.busy || game.complete || (player && (game.rerolls_left === 0 || allKept));
   spinButton.querySelector(".spin-copy").textContent = player
     ? (game.rerolls_left ? (jackpot ? "Spin again · release jackpot" : "Spin open reels") : "Choose a score")
-    : "Spin the roulette";
+    : game.complete ? "Game complete" : "Spin the roulette";
   $("#spin-count").textContent = player
     ? (game.rerolls_left ? `${game.rerolls_left} reroll${game.rerolls_left === 1 ? "" : "s"} remaining` : "No spins remaining")
-    : "3 spins available";
+    : game.complete ? "14 of 14 filled" : "3 spins available";
 
   const selectedCategory = game.categories.find(category => category.id === state.selectedCategory);
 
@@ -306,6 +406,7 @@ async function spin(forcePool = null) {
     if (state.game) render(state.game);
   } finally {
     state.animation = null;
+    syncDaily();
     $("#skip-animation").disabled = true;
   }
 }
@@ -338,6 +439,7 @@ async function score(category) {
 function requestNewGame() {
   if (state.busy) return;
   const game = state.game;
+  if (game?.day) return switchMode(false);
   if (game && !game.complete && (game.spins_used > 0 || game.categories.some(category => category.used))) {
     $("#restart-confirm").showModal();
     return;
@@ -412,6 +514,7 @@ function readScores() {
 let scores = readScores();
 let clearedCompletedId = null;
 function saveCompletedScore(game) {
+  if (game.day && readSetting('hooproulette.cleared.daily')===game.game_id) return;
   if (game.game_id === clearedCompletedId || game.dev_jackpots || scores.recent.some(item => item.id === game.game_id)) return;
   const newBest = game.total_score > scores.best;
   scores.best = Math.max(scores.best, game.total_score);
@@ -419,12 +522,13 @@ function saveCompletedScore(game) {
   $("#header-best").classList.toggle("record-hit", newBest);
   $("#header-best").textContent = scores.best;
   if (newBest) playSound("record");
-  scores.recent.unshift({ id: game.game_id, date: new Date().toISOString(), total: game.total_score,
+  scores.recent.unshift({ id: game.game_id, day:game.day, date: new Date().toISOString(), total: game.total_score,
     upper: game.upper_total, bonus: game.bonus,
     categories: game.categories.map(c => ({ label: c.label, score: c.score, selection: c.selection })) });
   scores.recent = scores.recent.slice(0, 50);
   saveSetting(SCORE_STORAGE, JSON.stringify(scores));
-  engineReady.then(engine => { try { const logs = JSON.parse(localStorage.getItem('hooproulette.logs.web.v1') || '[]'); logs.push(engine.log()); localStorage.setItem('hooproulette.logs.web.v1', JSON.stringify(logs.slice(-100))); } catch (_) {} });
+  const engine=active;
+  try { const logs = JSON.parse(localStorage.getItem('hooproulette.logs.web.v1') || '[]'); logs.push(engine.log()); localStorage.setItem('hooproulette.logs.web.v1', JSON.stringify(logs.slice(-100))); } catch (_) {}
   $("#final-best").textContent = `${newBest ? "New personal best! " : "Personal best: "}${scores.best}`;
 }
 let historyIndex = 0;
@@ -438,7 +542,7 @@ function renderScoreHistory() {
     const summary = document.createElement("div");
     summary.className = "history-summary";
     const total = document.createElement("strong");
-    total.textContent = `${item.total} points`;
+    total.textContent = `${item.day ? "Daily · "+item.day : "Unlimited"} · ${item.total} points`;
     const info = document.createElement("p");
     info.textContent = `${new Date(item.date).toLocaleString()} · Upper: ${item.upper} · Bonus: +${item.bonus}`;
     summary.append(total, info);
@@ -592,7 +696,12 @@ async function clearScoreHistory() {
     } else localStorage.setItem(SCORE_STORAGE, JSON.stringify(empty));
     scores = empty; historyIndex = 0;
     clearedCompletedId = state.game?.complete ? state.game.game_id : null;
-    if (clearedCompletedId) localStorage.removeItem('hooproulette.active.web.v1');
+    if (unlimited.state().complete) {
+      localStorage.removeItem(ACTIVE_KEY);
+      if(active!==unlimited) unlimited.reset();
+    }
+    const savedDaily=JSON.parse(localStorage.getItem(DAILY_KEY));
+    if (savedDaily && Object.keys(savedDaily.card).length===14) saveSetting('hooproulette.cleared.daily',savedDaily.id);
     $("#header-best").textContent = "0"; $("#header-best").classList.remove("record-hit");
     $("#final-best").textContent = "Personal best: 0";
     $("#finished").classList.remove("new-record");
@@ -806,7 +915,7 @@ function drawCareer(tab) {
       line('Prehistoric Jackpots',c.prehistoric,'Includes jackpots you rerolled');
     } else add(body,'p','Complete a new game to start tracking spins.');
   }
-  $('#career-note').textContent=careerSaved?'This browser only · Completed games from available records · v0.16.3':'Storage unavailable. New progress may be lost on refresh.';
+  $('#career-note').textContent=careerSaved?'This browser only · Completed games from available records · v0.17.0':'Storage unavailable. New progress may be lost on refresh.';
   body.scrollTop=0;
 }
 $('#show-career').onclick=()=>{if(career){drawCareer('overview');$('#career').showModal();}};
