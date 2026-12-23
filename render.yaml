@@ -1,0 +1,7 @@
+services:
+  - type: web
+    name: hoop-roulette
+    runtime: static
+    branch: main
+    buildCommand: python3 -m scripts.build_browser browser/dist && node browser/test-engine.cjs
+    staticPublishPath: ./browser/dist
