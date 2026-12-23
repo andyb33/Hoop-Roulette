@@ -21,3 +21,23 @@ for(let game=0;game<100;game++){
 // GOAT activation and identity exclusion, without exposing a force-pool control in the UI.
 let draws=[0,0,0];const goat=new Engine(data,()=>draws.length?draws.shift():.5);assert.equal(goat.spin().player.pool,'award');assert.throws(()=>goat.spin(['team']),/cannot be kept/);const id=goat.current.player_id;goat.score('major_award');assert(!goat.pool().some(r=>r.player_id===id));
 console.log(`Passed ${fixtures.length} exact Python legal-outcome fixtures, 100 complete games, save restore, GOAT and draft checks (${seen.size} seasons).`);
+
+{
+ const progress={ids:[],earned:[],best:0};
+ const check=run=>Engine.achievements(progress,run);
+ const spin=(season,keeps=[],pool='normal')=>({event:'spin',keeps,result:{player_id:'p',season,pool}});
+ const score={event:'score',category:'champion',spins_used:2,score:25,result:{player_id:'p'}};
+ check({events:[spin('a'),spin('a',['player','team']),score]});
+ assert(!progress.earned.includes('year'));
+ check({events:[spin('a'),spin('b',['team','player']),score]});
+ assert(progress.earned.includes('year'));assert(!progress.earned.includes('called'));
+ check({events:[spin('a',[],'award'),spin('b')]});
+ check({events:[spin('b',[],'prehistoric')]});
+ assert(progress.earned.includes('both'));
+ check({events:[{...score,spins_used:1}]});assert(progress.earned.includes('called'));
+ const run={id:'first',complete:true,total:412,bonus:35,categories:Array.from({length:14},(_,i)=>({score:i}))};
+ check(run);assert.deepEqual(check(run),[]);assert.equal(progress.ids.length,1);
+ assert(progress.earned.includes('score400'));assert(!progress.earned.includes('score500'));assert(!progress.earned.includes('clean'));
+ for(let i=2;i<=100;i++)check({...run,id:String(i),total:761,categories:run.categories.map(()=>({score:1}))});
+ assert.equal(progress.earned.length,18);
+}

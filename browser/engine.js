@@ -41,7 +41,42 @@ class HoopEngine {
     return {game_id:this.id,turn:Math.min(14,n+1),turns_total:14,complete:n===14,total_score:Object.values(this.card).reduce((s,c)=>s+c.score,bonus),upper_total:upper,upper_target:120,bonus,playtest:null,dev_jackpots:false,goat_enabled:true,normal_pool:this.data.normal_pool,keeps_allowed:this.current?.pool==='normal',spins_used:this.spins,spins_total:3,rerolls_left:this.current?3-this.spins:0,player:this.current,categories,reroll_preview:preview};}
   snapshot(){return {id:this.id,card:Object.fromEntries(Object.entries(this.card).map(([k,v])=>[k,v.record.entry_id])),current:this.current?.entry_id||null,spins:this.spins,events:this.events,started:this.started};}
   restore(saved){const byId=new Map(this.data.rows.map(r=>[r.entry_id,r]));const card={};for(const [k,id] of Object.entries(saved.card||{})){if(!this.data.categories.some(c=>c.id===k)||!byId.has(id))throw Error('Invalid saved game');card[k]={record:byId.get(id),score:byId.get(id).scores[k]};}if(saved.current&&!byId.has(saved.current))throw Error('Invalid saved player');if(!Number.isInteger(saved.spins)||saved.spins<0||saved.spins>3)throw Error('Invalid spin count');this.card=card;this.current=byId.get(saved.current)||null;this.spins=saved.spins;this.id=saved.id;this.events=Array.isArray(saved.events)?saved.events:[];this.started=saved.started;this.drafted=new Set(Object.values(card).map(v=>v.record.player_id));if(this.current&&this.drafted.has(this.current.player_id))throw Error('Drafted player in current result');return this.state();}
-  log(){return {game_id:this.id,started_at:this.started,completed_at:new Date().toISOString(),final_score:this.state().total_score,version:'web-0.16.0',events:this.events};}
+  log(){return {game_id:this.id,started_at:this.started,completed_at:new Date().toISOString(),final_score:this.state().total_score,version:'web-0.16.1',events:this.events};}
 }
+
+// Derive badges from the same event history used by saved games and playtest logs.
+HoopEngine.achievements = function(progress, run) {
+  const earned = progress.earned;
+  const before = new Set(earned);
+  const award = id => { if (!earned.includes(id)) earned.push(id); };
+  const events = run.events || [];
+  const picks = events.filter(e => e.event === 'score');
+  let previous, changed;
+  for (const e of events) {
+    if (e.event === 'spin') {
+      const r = e.result;
+      if (['award','prehistoric'].includes(r.pool)) award(r.pool);
+      if (previous && e.keeps.includes('team') && e.keeps.includes('player') &&
+          previous.season !== r.season) changed = r.player_id;
+      previous = r;
+    } else if (e.event === 'score') {
+      if (changed && changed === e.result.player_id) award('year');
+      if (e.category === 'champion' && e.spins_used === 1 && e.score > 0) award('called');
+      previous = changed = undefined;
+    }
+  }
+  if (earned.includes('award') && earned.includes('prehistoric')) award('both');
+  const upper = picks.filter(e => ['points','rebounds','assists','steals','blocks'].includes(e.category));
+  if (run.bonus || (upper.length === 5 && upper.reduce((n,e) => n + e.score,0) >= 120)) award('bonus');
+  const card = run.categories || picks;
+  if (run.complete && run.id && !progress.ids.includes(run.id)) {
+    progress.ids.push(run.id);
+    if (card.length === 14 && card.every(c => c.score > 0)) award('clean');
+    progress.best = Math.max(progress.best,run.total || 0);
+  }
+  for (const n of [100,200,300,400,500,761]) if (progress.best >= n) award('score'+n);
+  for (const n of [1,5,10,50,100]) if (progress.ids.length >= n) award('games'+n);
+  return earned.filter(id => !before.has(id));
+};
 if(typeof module!=='undefined')module.exports=HoopEngine;else root.HoopEngine=HoopEngine;
 })(globalThis);

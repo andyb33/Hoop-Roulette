@@ -55,6 +55,7 @@ async function request(path, body = null) {
   else if (path === '/api/score') game = engine.score(body.category);
   else throw Error('Unknown game command');
   try { localStorage.setItem('hooproulette.active.web.v1', JSON.stringify(engine.snapshot())); } catch (_) {}
+  trackBadges(engine, game, path);
   return game;
 }
 
@@ -612,6 +613,93 @@ $("#export-logs").addEventListener("click", () => {
     const url = URL.createObjectURL(blob), link = document.createElement('a'); link.href=url;link.download='hoop-roulette-web-playtests.jsonl';link.click();window.setTimeout(()=>URL.revokeObjectURL(url),1000);
   } catch (_) { $("#message").textContent = "Could not export playtest logs."; }
 });
+
+const badgeKey = 'hooproulette.achievements.v1';
+const badgeNames = {
+  score100:'Century Club', score200:'Double Century', score300:'300 Club', score400:'400 Club',
+  score500:'500 Club', score761:'Perfect Score', games1:'No Empty Boxes', games5:'Starting Five',
+  games10:'Double Digits', games50:'Season Regular', games100:'100 Games Club',
+  bonus:'Bonus Territory', award:'Award Jackpot', prehistoric:'Prehistoric Jackpot',
+  both:'Seen ’Em Both', year:'Different Year, Same Guy', called:'Called It', clean:'No Zeroes'
+};
+const challenges = {
+  bonus:'Earn the +35 Upper Bonus.', year:'Keep Team and Player, change the season and score that player this turn.',
+  called:'Score a Champion for 25 points on the first spin of a turn.',
+  clean:'Finish with positive points in all 14 categories.',
+  award:'Land an Award Jackpot.', prehistoric:'Land a Prehistoric Jackpot.',
+  both:'Land both jackpot types across your games.', score761:'Finish with the maximum 761 points.'
+};
+let badges, badgeTimer, badgeSaved = true;
+function trackBadges(engine, game, path) {
+  try {
+    if (!badges) {
+      try { badges = JSON.parse(localStorage.getItem(badgeKey)); } catch {}
+      if (!Array.isArray(badges?.earned) || !Array.isArray(badges?.ids)) {
+        badges = {earned:[],ids:[],best:scores.best || 0};
+        let logs;
+        try { logs = JSON.parse(localStorage.getItem('hooproulette.logs.web.v1')); } catch {}
+        for (const log of (Array.isArray(logs) ? logs : [])) {
+          if (log?.events?.filter(e => e.event === 'score').length === 14)
+            HoopEngine.achievements(badges,{id:log.game_id,events:log.events,total:log.final_score,complete:true});
+        }
+        for (const item of scores.recent) HoopEngine.achievements(badges,{...item,complete:true});
+      }
+    }
+    const fresh = HoopEngine.achievements(badges,{id:game.game_id,events:engine.events,
+      total:game.total_score,bonus:game.bonus,complete:game.complete});
+    try { localStorage.setItem(badgeKey,JSON.stringify(badges)); badgeSaved=true; } catch { badgeSaved=false; }
+    if (path === '/api/new') $('#final-badges').textContent = '';
+    if (fresh.length && path !== '/api/state') {
+      const msg = 'Unlocked: ' + fresh.map(id => badgeNames[id]).join(' · ');
+      if (game.complete) $('#final-badges').textContent = msg;
+      else {
+        const toast = $('#badge-toast');
+        toast.textContent = msg;
+        clearTimeout(badgeTimer);
+        badgeTimer = setTimeout(() => toast.textContent = '',4500);
+      }
+    }
+  } catch (error) { badgeSaved = false; console.warn('Achievement progress unavailable',error); }
+}
+function openBadges() {
+  if (!badges) return;
+  const list = $('#badge-list');
+  list.replaceChildren();
+  const add = (tag, text, cls='') => {
+    const el = document.createElement(tag);
+    el.className = cls; el.textContent = text; list.append(el); return el;
+  };
+  $('#badge-count').textContent = badges.earned.length + ' / ' + Object.keys(badgeNames).length + ' unlocked';
+  for (const [label,key,value,targets] of [
+    ['Highest final score','score',badges.best,[100,200,300,400,500]],
+    ['Completed games','games',badges.ids.length,[1,5,10,50,100]]
+  ]) {
+    const goal = targets.find(n => n > value);
+    add('h3',label+' · '+value+(goal ? ' / '+goal : ' · All tiers earned'));
+    const bar = add('progress',''); bar.max = goal || targets.at(-1); bar.value = value;
+    bar.setAttribute('aria-label',label);
+    const row = add('div','','tiers');
+    for (const n of targets) {
+      const tier = document.createElement('span');
+      tier.textContent = (value >= n ? '✓ ' : '') + n + ' · ' + badgeNames[key+n];
+      tier.className = value >= n ? 'earned' : ''; row.append(tier);
+    }
+  }
+  add('h3','Challenges');
+  for (const [id,desc] of Object.entries(challenges)) {
+    const done = badges.earned.includes(id);
+    const hidden = !done && ['both','score761'].includes(id);
+    const row = add('div','','badge-row'+(done?' earned':''));
+    const name = document.createElement('strong');
+    name.textContent = hidden ? 'Secret achievement' : (done?'✓ ':'') + badgeNames[id];
+    row.append(name,document.createTextNode(hidden?'Hidden until unlocked':desc));
+  }
+  add('p',badgeSaved ? 'Saved in this browser · Clearing scores keeps achievement progress.' : 'Progress may only last for this session.');
+  $('#badges').showModal();
+}
+$('#show-badges').addEventListener('click',openBadges);
+$('#close-badges').addEventListener('click',()=>$('#badges').close());
+
 async function initializeGame() {
   try {
     if (desktopMode) {
