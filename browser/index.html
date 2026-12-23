@@ -7,10 +7,10 @@
   <meta name="description" content="Spin NBA seasons, keep your best reels, and build a winning scorecard in Hoop Roulette.">
   <meta name="theme-color" content="#07111f">
   <link rel="icon" href="/brand-mark.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/styles.css?v=0.17.0">
+  <link rel="stylesheet" href="/styles.css?v=0.17.1">
 </head>
 <body data-view="draw">
-  <div id="loading-status" role="status"><div><p id="loading-copy">Loading 53 seasons…</p><a id="retry-load" href="/?retry=0.17.0" hidden>Try again</a></div></div>
+  <div id="loading-status" role="status"><div><p id="loading-copy">Loading 53 seasons…</p><a id="retry-load" href="/?retry=0.17.1" hidden>Try again</a></div></div>
   <script>
     setTimeout(function () {
       const loading = document.getElementById('loading-status');
@@ -88,10 +88,23 @@
   </dialog>
   <dialog id="finished" aria-labelledby="finished-title"><p class="eyebrow" id="result-mode">GAME COMPLETE</p><h2 id="finished-title">Final score: <span id="final-score"></span></h2><p id="final-breakdown"></p><p id="final-best"></p><p id="final-badges"></p><div class="dialog-actions"><button id="view-scorecard" class="secondary">View scorecard</button><button id="play-again" class="confirm-button">Play Again</button></div></dialog>
   <dialog id="restart-confirm" aria-labelledby="restart-title"><h2 id="restart-title">Start a new game?</h2><p>Your unfinished game will be replaced.</p><div class="dialog-actions"><button id="cancel-restart" class="secondary" type="button" autofocus>Keep playing</button><button id="confirm-restart" class="confirm-button" type="button">Start new game</button></div></dialog>
-  <dialog id="score-history" aria-labelledby="history-title"><div class="history-heading"><div><h2 id="history-title">Your scores</h2><p id="history-best"></p></div><button id="close-history" class="secondary">Close</button></div><button id="show-career" class="secondary">Player stats</button> <button id="show-badges" class="secondary">Achievements</button> <button id="export-logs" class="secondary">Export playtest logs</button> <button id="clear-history" class="secondary">Clear history</button><p id="history-storage-note">Last 50 games · saved in this browser, separately from the desktop app</p><div id="history-scores"></div><div class="history-navigation"><button id="history-previous" class="secondary">← Newer</button><span id="history-position" aria-live="polite"></span><button id="history-next" class="secondary">Older →</button></div></dialog>
+  <dialog id="score-history" aria-labelledby="history-title"><div class="history-heading"><div><h2 id="history-title">Your scores</h2><p id="history-best"></p></div><button id="close-history" class="secondary">Close</button></div><button id="show-career" class="secondary">Player stats</button> <button id="show-badges" class="secondary">Achievements</button> <button class="secondary" id="cloud-open" hidden>Cloud saves</button> <button id="export-logs" class="secondary">Export playtest logs</button> <button id="clear-history" class="secondary">Clear history</button><p id="history-storage-note">Last 50 games · saved in this browser, separately from the desktop app</p><div id="history-scores"></div><div class="history-navigation"><button id="history-previous" class="secondary">← Newer</button><span id="history-position" aria-live="polite"></span><button id="history-next" class="secondary">Older →</button></div></dialog>
   <dialog id="clear-history-confirm" aria-labelledby="clear-history-title"><h2 id="clear-history-title">Clear saved scores?</h2><p>This permanently removes saved scorecards and your score history best on this device. Your career stats, saved spins, achievements, current game, sound/animation preferences and playtest log files are kept.</p><p id="clear-history-error" role="status"></p><div class="dialog-actions"><button id="cancel-clear-history" class="secondary" autofocus>Cancel</button><button id="confirm-clear-history" class="confirm-button">Clear saved scores</button></div></dialog>
   <dialog id="reroll-preview" aria-labelledby="preview-title"><div class="history-heading"><h2 id="preview-title">Reroll possibilities</h2><button id="close-preview" class="secondary">Close</button></div><p id="preview-summary"></p><h3 id="preview-season"></h3><div id="preview-categories" class="preview-grid"></div><div class="history-navigation"><button id="preview-previous" class="secondary">← Earlier</button><span id="preview-position"></span><button id="preview-next" class="secondary">Later →</button></div><p class="preview-note">Only unused categories are shown. Every listed season is equally likely; the next result remains random.</p></dialog>
-  <script src="/engine.js?v=0.17.0" defer></script>
-  <script src="/app.js?v=0.17.0-badges" defer></script>
+  <dialog id="cloud-panel" aria-labelledby="cloud-title">
+    <div class="history-heading"><h2 id="cloud-title">Cloud saves</h2><button id="cloud-close" class="secondary">Close</button></div>
+    <p>Manually back up scores, stats, achievements and saved spins. Active games, Daily attempts and playtest logs stay on this device. Signing out keeps local progress.</p>
+    <p id="cloud-status" role="status"></p>
+    <div class="dialog-actions">
+      <button id="cloud-login" class="confirm-button" hidden>Sign in with Google</button>
+      <button id="cloud-save" class="confirm-button" hidden>Back up</button>
+      <button id="cloud-restore" class="secondary" hidden>Restore</button>
+      <button id="cloud-logout" class="secondary" hidden>Sign out</button>
+    </div>
+  </dialog>
+  <script src="/cloud-config.js" defer></script>
+  <script type="module" src="/cloud.js?v=0.17.1"></script>
+  <script src="/engine.js?v=0.17.1" defer></script>
+  <script src="/app.js?v=0.17.1" defer></script>
 </body>
 </html>

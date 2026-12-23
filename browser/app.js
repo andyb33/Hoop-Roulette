@@ -915,7 +915,7 @@ function drawCareer(tab) {
       line('Prehistoric Jackpots',c.prehistoric,'Includes jackpots you rerolled');
     } else add(body,'p','Complete a new game to start tracking spins.');
   }
-  $('#career-note').textContent=careerSaved?'This browser only · Completed games from available records · v0.17.0':'Storage unavailable. New progress may be lost on refresh.';
+  $('#career-note').textContent=careerSaved?'Local stats · Completed games from available records · v0.17.1':'Storage unavailable. New progress may be lost on refresh.';
   body.scrollTop=0;
 }
 $('#show-career').onclick=()=>{if(career){drawCareer('overview');$('#career').showModal();}};
