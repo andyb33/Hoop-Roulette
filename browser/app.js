@@ -42,10 +42,12 @@ const CATEGORY_CODES = {
   major_award: "MVP+",
 };
 
-const engineReady = fetch('/pool.json').then(response => {
+const startupController = new AbortController();
+const startupTimer = setTimeout(() => startupController.abort(), 30000);
+const engineReady = fetch('/pool.json', {signal:startupController.signal}).then(response => {
   if (!response.ok) throw Error('The game data could not load. Refresh to retry.');
   return response.json();
-}).then(data => { const game = new HoopEngine(data); try { const saved = JSON.parse(localStorage.getItem('hooproulette.active.web.v1')); if (saved) game.restore(saved); } catch (_) { game.reset(); } return game; });
+}).finally(() => clearTimeout(startupTimer)).then(data => { const game = new HoopEngine(data); try { const saved = JSON.parse(localStorage.getItem('hooproulette.active.web.v1')); if (saved) game.restore(saved); } catch (_) { game.reset(); } return game; });
 async function request(path, body = null) {
   const engine = await engineReady;
   let game;
@@ -749,7 +751,7 @@ $('#favorite-spin').addEventListener('click',()=>{
 function drawCareer(tab) {
   const c=career, n=c.ids.length, body=$('#career-body');
   body.replaceChildren();
-  for (const b of $('[data-career]')) b.setAttribute('aria-pressed',String(b.dataset.career===tab));
+  for (const b of $$('[data-career]')) b.setAttribute('aria-pressed',String(b.dataset.career===tab));
   const add=(parent,tag,txt,cls='')=>{
     const el=document.createElement(tag); el.className=cls; el.textContent=txt; parent.append(el); return el;
   };
@@ -804,12 +806,12 @@ function drawCareer(tab) {
       line('Prehistoric Jackpots',c.prehistoric,'Includes jackpots you rerolled');
     } else add(body,'p','Complete a new game to start tracking spins.');
   }
-  $('#career-note').textContent=careerSaved?'This browser only · Completed games from available records · v0.16.2':'Storage unavailable. New progress may be lost on refresh.';
+  $('#career-note').textContent=careerSaved?'This browser only · Completed games from available records · v0.16.3':'Storage unavailable. New progress may be lost on refresh.';
   body.scrollTop=0;
 }
 $('#show-career').onclick=()=>{if(career){drawCareer('overview');$('#career').showModal();}};
 $('#close-career').onclick=()=>$('#career').close();
-for (const b of $('[data-career]')) b.onclick=()=>drawCareer(b.dataset.career);
+for (const b of $$('[data-career]')) b.onclick=()=>drawCareer(b.dataset.career);
 
 async function initializeGame() {
   try {
@@ -823,7 +825,7 @@ async function initializeGame() {
       $("#history-storage-note").textContent = "Last 50 games · saved on this device";
     }
     render(await request("/api/state"));
-  } catch (error) { $("#message").textContent = error.message; $("#loading-status").textContent = error.message; return; }
+  } catch (error) { $("#message").textContent = error.message; console.error('Unable to start Hoop Roulette', error); $('#loading-copy').textContent = startupController.signal.aborted ? 'Loading took too long. Check your connection and try again.' : 'The game could not start. Please try again.'; $('#retry-load').hidden = false; return; }
   $("#loading-status").classList.add("hidden");
 }
 initializeGame();

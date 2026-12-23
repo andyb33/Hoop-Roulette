@@ -63,3 +63,5 @@ console.log(`Passed ${fixtures.length} exact Python legal-outcome fixtures, 100 
  assert(Engine.recordCareer(restored,extra,data.categories));
  assert.equal(restored.award,career.award+1);assert.equal(restored.prehistoric,career.prehistoric+1);assert.equal(restored.kept,1);
 }
+
+if (!process.argv[2]) require('./test-startup.cjs');

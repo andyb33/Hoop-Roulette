@@ -67,3 +67,5 @@ dialog,#score-history,#reroll-preview{position:fixed;inset:0;margin:auto;width:f
 #career details{border-bottom:1px solid var(--line)}
 #career details button{margin:10px 0}
 @media(max-width:900px){.spin-tools button,#career .secondary,#score-history>.secondary{min-height:44px}#career-body{padding:14px}.spin-tools .preview-trigger{padding:5px}#score-history>.secondary{margin-bottom:5px}}
+
+#loading-status{text-align:center;padding:24px}#retry-load:not([hidden]){display:inline-block;margin-top:16px;padding:12px 22px;background:var(--orange);color:var(--navy);border-radius:6px;text-decoration:none;font-weight:700}
