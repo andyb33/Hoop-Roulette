@@ -34,6 +34,19 @@ return {ctx,box,map,requests,tabs};
  assert(second.box['#loading-status'].classList.hidden);
  assert.equal(vm.runInContext('state.game.player.entry_id',second.ctx),run.player.entry_id);
  const exec=(tab,code)=>vm.runInContext(code,tab.ctx);
+ assert.equal(exec(first,"badgeNames.games1"),'First Game');
+ assert.equal(exec(first,"badgeNames.clean"),'No Empty Boxes');
+ const progress={earned:[],ids:[],best:0};
+ const complete=(id,values)=>first.ctx.HoopEngine.achievements(progress,{
+   id,complete:true,bonus:35,categories:values.map(score=>({score}))
+ });
+ complete('reported',[41,31,22,8,21,82,42,0,0,40,25,0,40,50]);
+ assert(progress.earned.includes('games1'));
+ assert(!progress.earned.includes('clean'));
+ complete('one-zero',[...Array(13).fill(1),0]);
+ assert(!progress.earned.includes('clean'));
+ complete('all-positive',Array(14).fill(1));
+ assert(progress.earned.includes('clean'));
  const dailyKey='hooproulette.daily.web.v1';
  const spin="request('/api/spin',{})";
  const start="switchMode(true)";

@@ -731,15 +731,15 @@ $("#export-logs").addEventListener("click", () => {
 const badgeKey = 'hooproulette.achievements.v1';
 const badgeNames = {
   score100:'Century Club', score200:'Double Century', score300:'300 Club', score400:'400 Club',
-  score500:'500 Club', score761:'Perfect Score', games1:'No Empty Boxes', games5:'Starting Five',
+  score500:'500 Club', score761:'Perfect Score', games1:'First Game', games5:'Starting Five',
   games10:'Double Digits', games50:'Season Regular', games100:'100 Games Club',
   bonus:'Bonus Territory', award:'Award Jackpot', prehistoric:'Prehistoric Jackpot',
-  both:'Seen ’Em Both', year:'Different Year, Same Guy', called:'Called It', clean:'No Zeroes'
+  both:'Seen ’Em Both', year:'Different Year, Same Guy', called:'Called It', clean:'No Empty Boxes'
 };
 const challenges = {
   bonus:'Earn the +35 Upper Bonus.', year:'Keep Team and Player, change the season and score that player this turn.',
   called:'Score a Champion for 25 points on the first spin of a turn.',
-  clean:'Finish with positive points in all 14 categories.',
+  clean:'Score at least 1 point in each of the 14 categories. Bonus points don’t count.',
   award:'Land an Award Jackpot.', prehistoric:'Land a Prehistoric Jackpot.',
   both:'Land both jackpot types across your games.', score761:'Finish with the maximum 761 points.'
 };
