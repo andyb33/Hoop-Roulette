@@ -78,3 +78,21 @@ dialog,#score-history,#reroll-preview{position:fixed;inset:0;margin:auto;width:f
 #daily-info:not([hidden]){display:flex;justify-content:space-between;color:var(--muted);font-size:12px;margin:-4px 0 12px;gap:4px;flex-wrap:wrap}
 #daily-date{color:#ffc27a;font-weight:650}
 @media(max-width:480px){.mode-switch button{padding:0 10px;min-height:40px;font-size:12px}.draw-status #turn-label{font-size:16px}#daily-info:not([hidden]){font-size:11px}}
+
+#account[hidden],#new-game[hidden],#cloud-panel [hidden]{display:none}
+#account{max-width:105px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#account[data-signed]{border-color:var(--orange);color:var(--orange)}
+#new-game{margin-right:auto;white-space:nowrap;min-height:38px}
+#cloud-panel p,#auto-wrap{margin:16px 0;line-height:1.5;overflow-wrap:anywhere}
+#auto-wrap:not([hidden]){display:block}
+#sync-result:empty{display:none}
+#sync-result{color:var(--orange);font-size:13px}
+@media(max-width:520px){
+ #account{max-width:64px}
+ .progress-row{flex-wrap:wrap;gap:6px}
+ #new-game{font-size:11px;padding:6px;min-height:40px}
+ .mode-switch button{padding:0 7px}
+ .draw-status #turn-label{font-size:14px}
+ .draw-status #spin-label{font-size:10px}
+}
+@media(max-width:410px){.header-actions #account{max-width:51px}.brand-lockup h1{font-size:16px}.brand-symbol{width:22px;height:22px}.header-actions .secondary{padding:5px;font-size:9px}.topbar{column-gap:5px;padding-inline:8px}}

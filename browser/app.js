@@ -176,7 +176,8 @@ function render(game, { preserveReels = false } = {}) {
   $('#unlimited-mode').setAttribute('aria-pressed',String(!isDaily));
   $('#daily-info').hidden=!isDaily;
   $('#daily-date').textContent=game.day||'';
-  $('#new-game').textContent=isDaily?'Unlimited':'New game';
+  $('#new-game').hidden=isDaily;
+  if(!game.complete) $('#sync-result').textContent='';
   $('#play-again').textContent=isDaily?'Go to Unlimited':'Play Again';
   $('#result-mode').textContent=isDaily?'DAILY · '+game.day:'UNLIMITED · GAME COMPLETE';
   if(game.complete){
@@ -429,6 +430,8 @@ async function score(category) {
     setBusy(false);
     render(game);
     if (!game.complete) switchMobileView("draw");
+    else if(careerSaved && badgeSaved) window.backupCompletedGame?.(game.game_id);
+    else $('#sync-result').textContent='Check browser storage. Cloud backup skipped.';
   } catch (error) {
     $("#message").textContent = error.message;
     setBusy(false);
@@ -915,7 +918,7 @@ function drawCareer(tab) {
       line('Prehistoric Jackpots',c.prehistoric,'Includes jackpots you rerolled');
     } else add(body,'p','Complete a new game to start tracking spins.');
   }
-  $('#career-note').textContent=careerSaved?'This browser only · Completed games from available records · v0.17.0':'Storage unavailable. New progress may be lost on refresh.';
+  $('#career-note').textContent=careerSaved?'Local stats · Completed games from available records · v0.17.1':'Storage unavailable. New progress may be lost on refresh.';
   body.scrollTop=0;
 }
 $('#show-career').onclick=()=>{if(career){drawCareer('overview');$('#career').showModal();}};
@@ -937,4 +940,4 @@ async function initializeGame() {
   } catch (error) { $("#message").textContent = error.message; console.error('Unable to start Hoop Roulette', error); $('#loading-copy').textContent = startupController.signal.aborted ? 'Loading took too long. Check your connection and try again.' : 'The game could not start. Please try again.'; $('#retry-load').hidden = false; return; }
   $("#loading-status").classList.add("hidden");
 }
-initializeGame();
+window.gameStartup=initializeGame();

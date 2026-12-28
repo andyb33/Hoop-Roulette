@@ -15,7 +15,7 @@ for r in allrows:
 meta=[dict(id=c.value,label=CATEGORY_LABELS[c],section=BrowserGame._section(c),**CATEGORY_META[c]) for c in Category]
 data=dict(rows=export,categories=meta,normal_pool=dict(records=len(rows),seasons=len({r.season for r in rows}),first_season=min(r.season for r in rows),last_season=max(r.season for r in rows)))
 (out/'pool.json').write_text(json.dumps(data,ensure_ascii=False,separators=(',',':')))
-for name in ['index.html','styles.css','app.js','engine.js']:
+for name in ['index.html','styles.css','app.js','engine.js','cloud.js','cloud-config.js']:
  shutil.copy(ROOT/'browser'/name,out/name)
 for name in ['brand-mark.svg','app-icon.png']:shutil.copy(ROOT/'web/static'/name,out/name)
 # Fixtures exclude export scores: exact candidate sets from Python's original rule engine.
