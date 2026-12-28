@@ -93,13 +93,17 @@ async function init(config,client) {
     catch(e){status.textContent=e.message || 'Cloud unavailable. Your local game still works.';}
     finally {busy=false;buttons.forEach(b=>b.disabled=false);if(pending){const id=pending;pending=null;window.backupCompletedGame(id);}}
   }
+  window.hoopDatabase=async()=>{
+    if(!db){
+      const {createClient}=await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/+esm');
+      db??=createClient(config.url,config.publishableKey,{auth:{flowType:'pkce',detectSessionInUrl:false}});
+    }
+    return db;
+  };
   async function refresh(){
     wrap.hidden=true;auto.hidden=false;[login,logout,save,load].forEach(b=>b.hidden=true);
     status.textContent='Connecting…';
-    if(!db){
-      const {createClient}=await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/+esm');
-      db=createClient(config.url,config.publishableKey,{auth:{flowType:'pkce',detectSessionInUrl:false}});
-    }
+    await window.hoopDatabase();
     if(params.has('code') || params.has('error')){
       const code=params.get('code');
       history.replaceState(null,'',redirectTo);

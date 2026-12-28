@@ -541,6 +541,7 @@ function renderScoreHistory() {
   list.replaceChildren();
   historyIndex = Math.max(0, Math.min(historyIndex, scores.recent.length - 1));
   const item = scores.recent[historyIndex];
+  $('#history-result').disabled=!item;
   if (item) {
     const summary = document.createElement("div");
     summary.className = "history-summary";
@@ -918,7 +919,7 @@ function drawCareer(tab) {
       line('Prehistoric Jackpots',c.prehistoric,'Includes jackpots you rerolled');
     } else add(body,'p','Complete a new game to start tracking spins.');
   }
-  $('#career-note').textContent=careerSaved?'Local stats · Completed games from available records · v0.17.2':'Storage unavailable. New progress may be lost on refresh.';
+  $('#career-note').textContent=careerSaved?'Local stats · Completed games from available records · v0.17.3':'Storage unavailable. New progress may be lost on refresh.';
   body.scrollTop=0;
 }
 $('#show-career').onclick=()=>{if(career){drawCareer('overview');$('#career').showModal();}};

@@ -96,3 +96,23 @@ dialog,#score-history,#reroll-preview{position:fixed;inset:0;margin:auto;width:f
  .draw-status #spin-label{font-size:10px}
 }
 @media(max-width:410px){.header-actions #account{max-width:51px}.brand-lockup h1{font-size:16px}.brand-symbol{width:22px;height:22px}.header-actions .secondary{padding:5px;font-size:9px}.topbar{column-gap:5px;padding-inline:8px}}
+
+#board,#result-panel{width:min(560px,94vw);overflow:auto;max-height:88dvh}
+#board-body{margin-top:16px}
+#board-body h3,#board-body p,#post-form,#copy-note,#result-board{margin-top:14px}
+.board-tools,.board-entry,.board-pick{display:flex;align-items:center;gap:10px}
+.board-tools{margin:14px 0;flex-wrap:wrap}
+.board-tools input,.board-tools select{min-width:0;flex:1;color:var(--paper);font:inherit;background:#0a1624;border:1px solid #435365;border-radius:5px;padding:10px}
+.board-entry,.board-pick{width:100%;text-align:left;border:none;border-bottom:1px solid var(--line);padding:12px 4px;background:none;color:var(--paper);font:inherit}
+.board-entry:hover{background:#203248}
+.board-entry strong:first-child{width:42px;color:var(--muted)}
+.board-entry strong:last-child,.board-pick strong{margin-left:auto;white-space:nowrap;color:var(--orange)}
+#board-body summary{cursor:pointer;padding:14px 0}
+.board-pick{font-size:13px}
+.board-pick small{width:26%;flex:none;color:var(--muted)}
+#share-copy{margin:16px 0;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65;font:inherit;user-select:all}
+#post-form{border-top:1px solid var(--line);padding-top:16px}
+#post-form small,#copy-note{color:var(--muted)}
+#share-result[hidden],#post-form[hidden]{display:none}
+#score-history>button.secondary{margin:4px 0}
+#finished .dialog-actions{flex-wrap:wrap}
