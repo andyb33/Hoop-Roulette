@@ -3,5 +3,5 @@ services:
     name: hoop-roulette
     runtime: static
     branch: main
-    buildCommand: python3 -m scripts.build_browser browser/dist && node browser/test-engine.cjs
+    buildCommand: python3 -m scripts.build_browser browser/dist && node browser/test-engine.cjs && node browser/test-cloud.cjs
     staticPublishPath: ./browser/dist

@@ -44,7 +44,7 @@ async function upload(db,user_id,revision,payload){
     ? table.update({payload}).eq('user_id',user_id).eq('revision',revision)
     : table.insert({user_id,payload});
   const {data,error}=await query.select('revision').maybeSingle();
-  if(error?.code==='23505' || (!data&&!error)) throw Error('Cloud save changed. Reopen Cloud saves to review it.');
+  if(error?.code==='23505' || (!data&&!error)) throw Error('Your backup changed. Reopen Account & progress to review it.');
   if(error) throw Error('Backup failed. Check your connection and try again.');
   return data.revision;
 }
@@ -80,7 +80,7 @@ async function init(config,client) {
     const name=user?.user_metadata?.given_name || user?.user_metadata?.full_name?.split(' ')[0] || 'Account';
     account.textContent=user ? name+' ▾' : 'Sign in';
     account.toggleAttribute('data-signed',!!user);
-    account.title=user?'Account and cloud saves':'Sign in with Google';
+    account.title=user?'Account & progress':'Sign in with Google';
   }
   const redirectTo=location.origin+'/';
   const params=new URLSearchParams(location.search);
@@ -117,7 +117,7 @@ async function init(config,client) {
     logout.hidden=!user;
     if(!user){status.textContent='Sign in to back up your progress.';return;}
     const {data,error}=await db.from('hoop_saves').select('payload,revision,saved_at').eq('user_id',user.id).maybeSingle();
-    if(error) throw Error('Cannot read your cloud save. Reopen to retry.');
+    if(error) throw Error('Cannot read your backup. Reopen to retry.');
     row=data;
     status.textContent=user.email+' · '+(row ? 'Backup: '+new Date(row.saved_at).toLocaleString() : 'No backup yet');
     const link=readLink();
@@ -139,7 +139,7 @@ async function init(config,client) {
       const link=readLink();
       if(localStorage.getItem(disabledKey())==='1') return;
       if(link?.user!==user.id || link.revision!==(row?.revision??null) || wrap.hidden){
-        result.textContent='Auto-save paused. Review Cloud saves.';
+        result.textContent='Auto-save paused. Review Account & progress.';
         return;
       }
       result.textContent='Saving…';
@@ -150,10 +150,10 @@ async function init(config,client) {
         const revision=await upload(db,user.id,link.revision,data);
         remember(revision);
         row={revision,payload:data};
-        result.textContent='Saved to cloud';
+        result.textContent='Progress saved';
         if(panel.open) await refresh();
       } catch {
-        result.textContent='Cloud save failed. Open Cloud saves to retry.';
+        result.textContent='Backup failed. Open Account & progress to retry.';
       }
     });
   };
@@ -179,7 +179,7 @@ async function init(config,client) {
   });
   async function checkUser(){
     const {data,error}=await db.auth.getUser();
-    if(error || data.user?.id!==user.id) throw Error('Account changed. Reopen Cloud saves.');
+    if(error || data.user?.id!==user.id) throw Error('Account changed. Reopen Account & progress.');
   }
   save.onclick=()=>run(async()=>{
     if(!confirm('Back up this browser’s scores, achievements and stats to '+user.email+'? This replaces any previous backup.')) return;

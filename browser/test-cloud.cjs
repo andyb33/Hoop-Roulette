@@ -42,7 +42,7 @@ assert.deepEqual(snapshot(storage),payload);
  db.result={data:{revision:'r2'}};
  await window.backupCompletedGame('x');
  assert.equal(db.revision,'r1');
- assert.equal(els['sync-result'].textContent,'Saved to cloud');
+ assert.equal(els['sync-result'].textContent,'Progress saved');
  db.result={data:null,error:null};
  await window.backupCompletedGame('x');
  assert.equal(db.revision,'r2');
