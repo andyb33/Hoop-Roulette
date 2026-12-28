@@ -1,0 +1,15 @@
+name: Test scoreboards
+on:
+  push:
+    paths: ['supabase/leaderboard.sql','supabase/test-leaderboard.sql','.github/workflows/scoreboards.yml']
+permissions:
+  contents: read
+jobs:
+  postgres:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo systemctl start postgresql
+      - run: |
+          cp supabase/{test-leaderboard,leaderboard}.sql /tmp/
+          sudo -u postgres psql -X -v ON_ERROR_STOP=1 -f /tmp/test-leaderboard.sql
