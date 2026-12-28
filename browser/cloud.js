@@ -1,4 +1,4 @@
-// Explicit backups only. Gameplay stays local, including the daily attempt lock.
+// Manual and post-game backups. Gameplay stays local, including the daily attempt lock.
 const fields = {
   scores:'hoopreel.scores.v1',
   badges:'hooproulette.achievements.v1',
@@ -46,28 +46,55 @@ async function upload(db,user_id,revision,payload){
   const {data,error}=await query.select('revision').maybeSingle();
   if(error?.code==='23505' || (!data&&!error)) throw Error('Cloud save changed. Reopen Cloud saves to review it.');
   if(error) throw Error('Backup failed. Check your connection and try again.');
+  return data.revision;
 }
 
-async function init(config) {
+function sameSave(a,b){
+  if(a===b) return true;
+  if(!a || !b || typeof a!=='object' || typeof b!=='object' || Array.isArray(a)!==Array.isArray(b)) return false;
+  const keys=Object.keys(a);
+  return keys.length===Object.keys(b).length && keys.every(k=>Object.hasOwn(b,k)&&sameSave(a[k],b[k]));
+}
+function linked(link,id,row,local){
+  if(link && link.user!==id) return false;
+  if(row) return link?.revision===row.revision || sameSave(row.payload,local);
+  if(link?.revision===null) return true;
+  return !link?.revision && !local?.career?.ids.length && !local?.career?.favorites.length && !local?.scores?.best && !local?.badges?.earned.length;
+}
+
+async function init(config,client) {
   if(!config.url || !config.publishableKey) return;
   const byId=id=>document.getElementById(id);
   const panel=byId('cloud-panel'), status=byId('cloud-status');
   const open=byId('cloud-open'), login=byId('cloud-login'), logout=byId('cloud-logout');
   const save=byId('cloud-save'), load=byId('cloud-restore');
-  const buttons=[login,logout,save,load];
+  const account=byId('account'), auto=byId('auto-save'), wrap=byId('auto-wrap');
+  const linkKey='hooproulette.cloud.link.v1';
+  const readLink=()=>JSON.parse(localStorage.getItem(linkKey));
+  const remember=revision=>localStorage.setItem(linkKey,JSON.stringify({user:user.id,revision}));
+  const disabledKey=()=> 'hooproulette.auto.off.'+user.id;
+  const buttons=[login,logout,save,load,auto];
+  auto.onchange=()=>localStorage.setItem(disabledKey(),auto.checked?'0':'1');
+  let pending;
+  function identity(){
+    const name=user?.user_metadata?.given_name || user?.user_metadata?.full_name?.split(' ')[0] || 'Account';
+    account.textContent=user ? name+' ▾' : 'Sign in';
+    account.toggleAttribute('data-signed',!!user);
+    account.title=user?'Account and cloud saves':'Sign in with Google';
+  }
   const redirectTo=location.origin+'/';
   const params=new URLSearchParams(location.search);
-  let db, user, row, busy=false;
+  let db=client, user, row, busy=false;
   async function run(action){
     if(busy) return;
     busy=true;
     buttons.forEach(b=>b.disabled=true);
     try {await action();}
     catch(e){status.textContent=e.message || 'Cloud unavailable. Your local game still works.';}
-    finally {busy=false;buttons.forEach(b=>b.disabled=false);}
+    finally {busy=false;buttons.forEach(b=>b.disabled=false);if(pending){const id=pending;pending=null;window.backupCompletedGame(id);}}
   }
   async function refresh(){
-    buttons.forEach(b=>b.hidden=true);
+    wrap.hidden=true;auto.hidden=false;[login,logout,save,load].forEach(b=>b.hidden=true);
     status.textContent='Connecting…';
     if(!db){
       const {createClient}=await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/+esm');
@@ -85,6 +112,7 @@ async function init(config) {
     const result=await db.auth.getSession();
     if(result.error) throw Error('Unable to check your session.');
     user=result.data.session?.user;
+    identity();
     login.hidden=!!user;
     logout.hidden=!user;
     if(!user){status.textContent='Sign in to back up your progress.';return;}
@@ -92,10 +120,51 @@ async function init(config) {
     if(error) throw Error('Cannot read your cloud save. Reopen to retry.');
     row=data;
     status.textContent=user.email+' · '+(row ? 'Backup: '+new Date(row.saved_at).toLocaleString() : 'No backup yet');
+    const link=readLink();
+    let local;
+    try {local=snapshot(localStorage);} catch {}
+    const ok=local && linked(link,user.id,row,local);
+    if(ok) remember(row?.revision||null);
+    wrap.hidden=!ok;
+    auto.checked=!!ok && localStorage.getItem(disabledKey())!=='1';
+    if(!ok) status.textContent+=' · Choose Back up or Restore to link this device before auto-saving.';
     save.hidden=false;
     load.hidden=!row;
   }
+  window.backupCompletedGame=id=>{
+    if(busy){pending=id;return;}
+    if(!user) return;
+    const result=byId('sync-result');
+    return run(async()=>{
+      const link=readLink();
+      if(localStorage.getItem(disabledKey())==='1') return;
+      if(link?.user!==user.id || link.revision!==(row?.revision??null) || wrap.hidden){
+        result.textContent='Auto-save paused. Review Cloud saves.';
+        return;
+      }
+      result.textContent='Saving…';
+      try {
+        const data=snapshot(localStorage);
+        if(data.scores.recent[0]?.id!==id || !data.career.ids.includes(id)) throw Error('Incomplete local save');
+        await checkUser();
+        const revision=await upload(db,user.id,link.revision,data);
+        remember(revision);
+        row={revision,payload:data};
+        result.textContent='Saved to cloud';
+        if(panel.open) await refresh();
+      } catch {
+        result.textContent='Cloud save failed. Open Cloud saves to retry.';
+      }
+    });
+  };
   open.hidden=false;
+  account.hidden=false;
+  account.onclick=async()=>{
+    if(user || busy) return open.onclick();
+    panel.showModal();
+    await run(refresh);
+    if(!user && !login.hidden && panel.open) login.click();
+  };
   open.onclick=()=>{panel.showModal();run(refresh);};
   byId('cloud-close').onclick=()=>panel.close();
   login.onclick=()=>run(async()=>{
@@ -115,16 +184,21 @@ async function init(config) {
   save.onclick=()=>run(async()=>{
     if(!confirm('Back up this browser’s scores, achievements and stats to '+user.email+'? This replaces any previous backup.')) return;
     await checkUser();
-    await upload(db,user.id,row?.revision,snapshot(localStorage));
+    remember(await upload(db,user.id,row?.revision,snapshot(localStorage)));
     await refresh();
   });
   load.onclick=()=>run(async()=>{
     if(!confirm('Replace local scores, achievements, stats and saved spins with the backup from '+user.email+'? This cannot be undone.')) return;
     await checkUser();
     restore(localStorage,row.payload);
+    remember(row.revision);
     location.reload();
   });
   if(params.has('code') || params.has('error')) open.onclick();
+  else if(client || localStorage.getItem('sb-'+new URL(config.url).hostname.split('.')[0]+'-auth-token')) {
+    await window.gameStartup;
+    await run(refresh);
+  }
 }
-if(typeof module!=='undefined') module.exports={snapshot,restore,upload};
+if(typeof module!=='undefined') module.exports={snapshot,restore,upload,linked,init};
 else init(window.hoopCloud||{});
