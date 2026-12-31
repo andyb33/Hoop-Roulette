@@ -86,16 +86,31 @@ return {ctx,box,map,requests,tabs};
  assert.match(shared,/Daily 2026-12-23/);
  assert.equal([...shared].filter(c=>['🟩','🟧','⬛'].includes(c)).length,14);
  assert(!shared.includes('rank') && !shared.includes(draw.player.name));
+ assert.equal(first.box['#post-form'].hidden,true);
+ first.ctx.hoopOwner='test';
+ const server=new first.ctx.HoopEngine(exec(first,'active.data'));
+ await exec(first,"switchMode(false)");
+ await exec(first,"request('/api/new')");
+ server.id=exec(first,'active.id');
  let submitted;
- first.ctx.hoopDatabase=async()=>({auth:{getSession:async()=>({data:{session:{}}})},rpc:async(fn,data)=>{
-   assert.equal(fn,'hoop_post');submitted=data;return {data:'posted'};
+ first.ctx.hoopDatabase=async()=>({auth:{getSession:async()=>({data:{session:{user:{id:'test'}}}})},functions:{invoke:async(fn,{body})=>{
+   assert.equal(fn,'hoop-turn');
+   assert.equal(body.revision,server.events.length);
+   if(body.action==='spin')server.spin(body.keeps);else server.score(body.category);
+   return {data:{snapshot:server.snapshot()}};
+ }},rpc:async(fn,data)=>{
+   assert.equal(fn,'hoop_publish');submitted=data;return {data:'posted'};
  }});
+ for(const c of draw.categories){
+   await exec(first,spin);
+   await exec(first,"request('/api/score',{category:'"+c.id+"'}).then(g=>render(g))");
+ }
+ first.box['#finished-result'].onclick();
+ assert.equal(first.box['#post-form'].hidden,false);
  first.box['#board-name'].value='NDB3';
  await first.box['#post-form'].onsubmit({preventDefault(){}});
- assert.equal(submitted.p_mode,'daily');
- assert.equal(submitted.p_card.length,14);
- assert.equal(submitted.p_card.reduce((n,p)=>n+p[0],0)+exec(first,'state.game.bonus'),exec(first,'state.game.total_score'));
- assert.equal(submitted.p_card[0][1],draw.player.name);
+ assert.equal(JSON.stringify(submitted),JSON.stringify({p_run:server.id,p_name:'NDB3'}));
+ await exec(first,start);
  assert.match(first.box['#post-note'].textContent,/Posted/);
  await exec(first,'clearScoreHistory()');
  await exec(first,start);
