@@ -35,3 +35,23 @@ do $$ begin
  assert public.hoop_board('unlimited','all')->0->>'pts'='249';
  assert jsonb_array_length(public.hoop_board('daily','all',1)->1->'picks')=14;
 end $$;
+
+reset role;
+create role service_role;
+\ir ranked.sql
+insert into public.hoop_runs
+ select owner,'test',played,28,'{}',card from public.hoop_results
+ where mode='unlimited' and played=(now() at time zone 'Asia/Seoul')::date;
+set role authenticated;
+do $$ begin
+ assert not has_function_privilege('authenticated','public.hoop_post(text,date,text,jsonb)','execute');
+ assert not has_table_privilege('authenticated','public.hoop_runs','insert');
+ assert not has_table_privilege('anon','public.hoop_runs','select');
+ assert not has_function_privilege('anon','public.hoop_publish(text,text)','execute');
+ assert public.hoop_publish('test','Test')='kept';
+ perform set_config('test.uid','00000000-0000-0000-0000-000000000002',true);
+ begin
+   perform public.hoop_publish('test','Second');
+   raise exception 'cross-account submission allowed';
+ exception when others then assert sqlerrm='Finish a ranked game first'; end;
+end $$;

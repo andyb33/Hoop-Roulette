@@ -2,8 +2,9 @@ name: Check browser rules and build
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, ranked-174]
     paths:
+      - 'supabase/functions/**'
       - 'browser/**'
       - 'scripts/build_browser.py'
       - 'nba_roulette/**'
@@ -27,3 +28,6 @@ jobs:
       - run: python -m scripts.build_browser browser/dist
       - run: node --check browser/app.js
       - run: node browser/test-engine.cjs
+
+      - run: node browser/test-ranked.cjs
+      - run: node browser/test-cloud.cjs

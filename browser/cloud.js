@@ -116,6 +116,7 @@ async function init(config,client) {
     const result=await db.auth.getSession();
     if(result.error) throw Error('Unable to check your session.');
     user=result.data.session?.user;
+    window.hoopOwner=user?.id||null;
     identity();
     login.hidden=!!user;
     logout.hidden=!user;

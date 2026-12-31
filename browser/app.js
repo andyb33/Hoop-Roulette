@@ -118,7 +118,30 @@ async function request(path,body=null) {
     return navigator.locks.request(DAILY_KEY,run);
   return run();
 }
-function applyAction(engine,path,body) {
+async function rankedAction(engine,path,body) {
+  const db=await window.hoopDatabase();
+  const {data:{session}}=await db.auth.getSession();
+  const owner=engine.rankedOwner||window.hoopOwner;
+  if(!owner||session?.user.id!==owner)throw Error('Sign back in with the account that started this game.');
+  const {data,error}=await db.functions.invoke('hoop-turn',{body:{
+    id:engine.id,revision:engine.events.length,action:path==='/api/spin'?'spin':'score',
+    keeps:body.keeps||[],category:body.category
+  }});
+  if(error||!data?.snapshot)throw Error('Ranked game unavailable. Check your connection and retry.');
+  const game=engine.restore({...data.snapshot,rankedOwner:owner});
+  if(game.player){
+    const rows=engine.data.rows.filter(r=>r.pool===game.player.pool);
+    const names=k=>[...new Set(rows.map(r=>r[k]))];
+    game.animation_choices={season:names('season'),team:names('team'),player:names('name')};
+  }
+  if(data.resumed){
+    state.keeps.clear();
+    state.selectedCategory=null;
+    game.resumed=true;
+  }
+  return game;
+}
+async function applyAction(engine,path,body) {
   const writing=engine.day && path!=='/api/state';
   if(writing) {
     if(path==='/api/new') throw Error('One Daily per day.');
@@ -131,6 +154,8 @@ function applyAction(engine,path,body) {
   let game;
   if (path === '/api/state') game = engine.state();
   else if (path === '/api/new') game = engine.reset();
+  else if (engine.rankedOwner || (!engine.events.length && !engine.current && !Object.keys(engine.card).length && window.hoopOwner))
+    game=await rankedAction(engine,path,body);
   else if (path === '/api/spin') game = engine.spin(body.keeps || []);
   else if (path === '/api/score') game = engine.score(body.category);
   else throw Error('Unknown game command');
@@ -193,6 +218,7 @@ function render(game, { preserveReels = false } = {}) {
   $("#header-turn").textContent = game.complete ? "Final" : `${game.turn} / ${game.turns_total}`;
   $("#turn-label").textContent = game.complete ? "Game complete" : `Turn ${game.turn} of ${game.turns_total}`;
   $("#spin-label").textContent = game.complete ? "Final score: "+game.total_score : game.spins_used ? `Spin ${game.spins_used} of ${game.spins_total}` : "Ready to spin";
+  if(active.rankedOwner) $('#spin-label').textContent+=' · Ranked';
   $("#total-score").textContent = game.total_score;
   $("#upper-score").textContent = game.upper_total;
   $("#upper-target").textContent = game.upper_target;
@@ -394,7 +420,8 @@ async function spin(forcePool = null) {
     if (forcePool) state.keeps.clear();
     unlockAudio();
     const game = await request("/api/spin", { keeps: [...state.keeps], ...(forcePool ? { force_pool: forcePool } : {}) });
-    $("#message").textContent = "";
+    $("#message").textContent = game.resumed?'Resumed your ranked game.':'';
+    if(game.resumed){setBusy(false);render(game);return;}
     state.animation = { skipped: false, finish: null };
     $("#skip-animation").disabled = reducedMotion.matches || instantSpins;
     await animateReels(game);
@@ -423,6 +450,7 @@ async function score(category) {
   setBusy(true);
   try {
     const game = await request("/api/score", { category });
+    $("#message").textContent=game.resumed?'Resumed your ranked game.':'';
     playSound("score");
     if (!reducedMotion.matches) { $(".score-panel").classList.add("scored"); window.setTimeout(() => $(".score-panel").classList.remove("scored"), 500); }
     state.keeps.clear();
@@ -525,7 +553,7 @@ function saveCompletedScore(game) {
   $("#header-best").classList.toggle("record-hit", newBest);
   $("#header-best").textContent = scores.best;
   if (newBest) playSound("record");
-  scores.recent.unshift({ id: game.game_id, day:game.day, date: new Date().toISOString(), total: game.total_score,
+  scores.recent.unshift({ ranked:!!active.rankedOwner, id: game.game_id, day:game.day, date: new Date(Date.now()).toISOString(), total: game.total_score,
     upper: game.upper_total, bonus: game.bonus,
     categories: game.categories.map(c => ({ label: c.label, score: c.score, selection: c.selection })) });
   scores.recent = scores.recent.slice(0, 50);
@@ -919,7 +947,7 @@ function drawCareer(tab) {
       line('Prehistoric Jackpots',c.prehistoric,'Includes jackpots you rerolled');
     } else add(body,'p','Complete a new game to start tracking spins.');
   }
-  $('#career-note').textContent=careerSaved?'Local stats · Completed games from available records · v0.17.3':'Storage unavailable. New progress may be lost on refresh.';
+  $('#career-note').textContent=careerSaved?'Local stats · Completed games from available records · v0.17.4':'Storage unavailable. New progress may be lost on refresh.';
   body.scrollTop=0;
 }
 $('#show-career').onclick=()=>{if(career){drawCareer('overview');$('#career').showModal();}};

@@ -9,9 +9,7 @@ function resultText(game){
     'https://hoop-roulette.onrender.com'].join('\n');
 }
 function postData(game,name){
-  return {p_mode:game.day?'daily':'unlimited',
-    p_day:game.day||HoopEngine.day(Date.parse(game.date)),p_name:name.trim(),
-    p_card:game.categories.map(c=>[c.score,c.selection.player,c.selection.season,c.selection.team])};
+  return {p_run:game.id,p_name:name.trim()};
 }
 if(typeof module!=='undefined') module.exports={resultText,postData};
 else {
@@ -90,11 +88,11 @@ else {
    el('copy-note').textContent='';
    el('share-result').hidden=!navigator.share;
    const eligible=(game.day||HoopEngine.day(Date.parse(game.date)))===HoopEngine.day();
-   el('post-form').hidden=!eligible;
-   note.textContent=eligible?'Posting requires a Google account. Sharing works without one.':'Only today’s games can be posted.';
+   el('post-form').hidden=!eligible||!game.ranked;
+   note.textContent=!game.ranked?'Share only. Sign in before your first spin to play for the leaderboard.':eligible?'Posting requires a Google account. Sharing works without one.':'Only today’s games can be posted.';
    panel.showModal();
  }
- el('finished-result').onclick=()=>result({day:state.game.day,total:state.game.total_score,bonus:state.game.bonus,
+ el('finished-result').onclick=()=>result({id:state.game.game_id,ranked:!!active.rankedOwner,day:state.game.day,total:state.game.total_score,bonus:state.game.bonus,
    categories:state.game.categories,date:scores.recent.find(r=>r.id===state.game.game_id)?.date||active.started});
  el('history-result').onclick=()=>result(scores.recent[historyIndex]);
  el('copy-result').onclick=async()=>{
@@ -115,7 +113,7 @@ else {
      const db=await window.hoopDatabase();
      const auth=await db.auth.getSession();
      if(!auth.data.session){note.textContent='Use Sign in at the top right, then reopen this game in Scores & stats.';return;}
-     const {data,error}=await db.rpc('hoop_post',postData(current,name));
+     const {data,error}=await db.rpc('hoop_publish',postData(current,name));
      if(error)throw error;
      if(game===current)note.textContent=data==='posted'?'Posted to the leaderboard.':current.day?'Your Daily score is already posted.':'Your existing score is as good or better.';
    }catch(err){
