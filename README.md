@@ -11,7 +11,9 @@ player-team-season statistics, accolades, games played, and jersey numbers.
 
 ## Current status
 
-**v0.16.0 web alpha:** [private browser game](https://hoop-roulette-web.bouncykiwi13.chatgpt.site) with desktop layout and phone Draw/Scorecard tabs. Browser-local games/saves, refresh recovery and manual playtest export. [Build and validation notes](docs/WEB_ALPHA_V0_16_0.md). Desktop releases remain unchanged.
+**[Play Hoop Roulette v0.17.4](https://hoop-roulette.onrender.com/)** — public web beta for desktop and mobile. Play Daily or Unlimited. Sign in before the first spin to post a ranked score. Guest games are shareable. Find Leaderboards under Scores & stats.
+
+[Web release notes and roadmap](docs/WEB_BETA_V0_17_4.md) · [Account setup](docs/cloud-saves.md) · [Earlier web alpha](docs/WEB_ALPHA_V0_16_0.md)
 
 **v0.15.0 desktop polish:** visible personal best, season coverage, optional sound/effects, Team + Player season previews and confirmed Clear history. Existing saves stay compatible; new games use Batch 31. [Downloads and verification](docs/CHECKPOINT_V0_15_0.md).
 
@@ -144,7 +146,19 @@ python scripts/summarize_simulation_rerun.py
 python scripts/play_game.py
 ```
 
-## Run the browser prototype
+## Build the current web beta
+
+```bash
+python -m scripts.build_browser browser/dist
+node browser/test-engine.cjs
+node browser/test-ranked.cjs
+node browser/test-cloud.cjs
+python -m http.server 8000 --directory browser/dist
+```
+
+Use localhost for guest play. Ranked play uses the production Render origin.
+
+## Run the earlier Python browser prototype
 
 ```bash
 python scripts/run_web.py
