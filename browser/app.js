@@ -553,7 +553,7 @@ function saveCompletedScore(game) {
   $("#header-best").classList.toggle("record-hit", newBest);
   $("#header-best").textContent = scores.best;
   if (newBest) playSound("record");
-  scores.recent.unshift({ ranked:!!active.rankedOwner, id: game.game_id, day:game.day, date: new Date().toISOString(), total: game.total_score,
+  scores.recent.unshift({ ranked:!!active.rankedOwner, id: game.game_id, day:game.day, date: new Date(Date.now()).toISOString(), total: game.total_score,
     upper: game.upper_total, bonus: game.bonus,
     categories: game.categories.map(c => ({ label: c.label, score: c.score, selection: c.selection })) });
   scores.recent = scores.recent.slice(0, 50);

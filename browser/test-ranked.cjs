@@ -28,3 +28,38 @@ for(const c of data.categories){
 assert.equal(row.card.length,14);
 assert.throws(()=>act(spin));
 console.log('Ranked Daily replay, illegal actions, identity and score checks passed');
+
+// Two clients read the same revision. Simulate PostgREST's conditional update.
+(async()=>{
+ let stored=null,handler;
+ const db={auth:{getUser:async()=>({data:{user:{id:'u',app_metadata:{providers:['google']}}}})},
+   from:()=> {
+     let op='read',values,filter;
+     return {
+       select(){return this},match(x){filter=x;return this},
+       delete(){return this},eq(){return this},lt(){return this},
+       insert(x){op='insert';values=x;return this},
+       update(x){op='update';values=x;return this},
+       async maybeSingle(){
+         if(op==='read')return {data:stored};
+         if(op==='insert'&&stored)return {error:{code:'23505'}};
+         if(op==='update'&&filter.revision!==stored.revision)return {data:null};
+         stored={...stored,...values};
+         return {data:stored};
+       }
+     }
+   }};
+ const context={crypto:globalThis.crypto,Response,createClient:()=>db,
+   fetch:async()=>({ok:true,json:async()=>data}),
+   Deno:{env:{get:()=>''},serve:fn=>handler=fn}};
+ vm.runInNewContext(source.replace(/^import .*$/m,''),context);
+ const key=crypto.randomUUID();
+ const call=async revision=>(await handler(new Request('https://example.org',{method:'POST',
+   headers:{authorization:'Bearer test'},body:JSON.stringify({...spin,id:key,revision})}))).json();
+ await call(0);
+ const [left,right]=await Promise.all([call(1),call(1)]);
+ assert.equal(stored.revision,2);
+ assert.equal(left.snapshot.current,right.snapshot.current);
+ assert.equal((await call(0)).snapshot.current,stored.snapshot.current);
+ console.log('Concurrent turns and retry recovery passed');
+})().catch(e=>{console.error(e);process.exitCode=1});
